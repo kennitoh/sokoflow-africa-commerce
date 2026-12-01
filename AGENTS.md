@@ -14,3 +14,4 @@
 
 - Guest checkout runs only through the server, which calls guarded_checkout (service role only) to apply abuse limits before public_checkout; never re-grant anon execute on either — keeps limits unbypassable.
 - Required scheduled jobs are registered idempotently in project migrations so database rebuilds restore them.
+- Customer payment history is an immutable owner-scoped ledger; guarded database functions are its write path so balances and legacy order totals stay consistent.
