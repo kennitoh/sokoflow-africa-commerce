@@ -67,7 +67,7 @@ export const storeService = {
         "Link name must be 3–48 characters: lowercase letters, numbers and dashes, not starting or ending with a dash.",
       );
     }
-    const settings = { ...(store.settings ?? {}), public_contact: input.public_contact } as Json;
+    const settings = { ...(store.settings ?? {}), public_contact: input.public_contact } as Exclude<Json, null>;
     const { data, error } = await supabase
       .from("stores")
       .update({ is_published: input.is_published, slug, settings })

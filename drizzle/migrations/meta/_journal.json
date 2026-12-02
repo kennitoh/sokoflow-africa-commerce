@@ -71,6 +71,13 @@
       "when": 1796115567409,
       "tag": "0009_verify_customer_debt_repayment_flows",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796218346438,
+      "tag": "0010_index_customer_payment_ledger_links",
+      "breakpoints": true
     }
   ]
 }
