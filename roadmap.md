@@ -9,10 +9,12 @@
 - Do not touch live order or stock data
 
 ## Customer debt and repayment tracking
-- [ ] Add immutable owner-scoped payment and opening-balance ledgers, allocation records, and guarded database functions
-- [ ] Backfill existing paid orders idempotently without changing orders, statuses, or stock; compare totals per business
-- [ ] Verify accounting, idempotency, cancellation credit, concurrency, tenant isolation, and signed-out access using temporary data only
-- [ ] Remove temporary test data and confirm existing payment normalization remains unchanged
+- [x] Add immutable owner-scoped payment and opening-balance ledgers, allocation records, and guarded database functions
+- [x] Backfill existing paid orders idempotently without changing orders, statuses, or stock; compare totals per business
+- [x] Verify accounting, idempotency, cancellation credit, tenant isolation, and signed-out access using temporary data only
+- [ ] Run two authenticated repayments at the same time; the available database verification runner supports only serial requests
+- [x] Remove temporary test data and confirm existing payment normalization remains unchanged
+- [x] Revoke inherited public ledger-table grants and verify read-only owner access
 
 ## Constraints
 - Do not change screens, `cancel_order`, public checkout, or stock logic
