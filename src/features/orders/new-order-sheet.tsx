@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Minus, Plus, Search, UserPlus, X } from "lucide-react";
+import { Check, CreditCard, Loader2, Minus, Plus, Search, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { useWorkspace } from "@/hooks/use-workspace";
 import { formatMoney, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerService } from "@/services/customer.service";
+import { debtService } from "@/services/debt.service";
 import { orderService } from "@/services/order.service";
 import { productService } from "@/services/product.service";
 import type { Customer, NewOrderLine, PaymentStatus, Product, SalesChannel } from "@/types";
@@ -41,6 +42,7 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
   const [deliveryFee, setDeliveryFee] = useState("");
   const [channel, setChannel] = useState<SalesChannel>("whatsapp");
   const [payment, setPayment] = useState<PaymentStatus>("unpaid");
+  const [sellOnCredit, setSellOnCredit] = useState(false);
   const [amountPaid, setAmountPaid] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [notes, setNotes] = useState("");
@@ -54,6 +56,11 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
   const productsQuery = useQuery({
     queryKey: ["products"],
     queryFn: productService.list,
+    enabled: open,
+  });
+  const debtBalancesQuery = useQuery({
+    queryKey: ["debt-balances"],
+    queryFn: debtService.listBalances,
     enabled: open,
   });
 
@@ -86,6 +93,9 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
   const subtotal = lines.reduce((sum, line) => sum + line.unit_price * line.quantity, 0);
   const total = Math.max(0, subtotal - toNumber(discount) + toNumber(deliveryFee));
   const buyerName = customer?.name || walkInName.trim() || customerQuery.trim();
+  const currentCustomerBalance = Number(
+    debtBalancesQuery.data?.find((entry) => entry.customer_id === customer?.id)?.balance_owed ?? 0,
+  );
 
   // Mirrors the database rule 0 <= amount_paid <= total; the DB has the final say.
   const parsedPaid = Number.parseFloat(amountPaid);
@@ -108,6 +118,7 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
     setDeliveryFee("");
     setChannel("whatsapp");
     setPayment("unpaid");
+    setSellOnCredit(false);
     setAmountPaid("");
     setDeliveryDate("");
     setNotes("");
@@ -187,6 +198,10 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["activity"] });
       queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["debt-balances"] });
+      if (customer?.id) {
+        queryClient.invalidateQueries({ queryKey: ["customer-debt-history", customer.id] });
+      }
       reset();
       onOpenChange(false);
     },
@@ -194,7 +209,11 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
       toast.error(error instanceof Error ? error.message : "Could not save this order"),
   });
 
-  const canSave = lines.length > 0 && Boolean(buyerName) && !partialInvalid;
+  const canSave =
+    lines.length > 0 &&
+    Boolean(buyerName) &&
+    !partialInvalid &&
+    (!sellOnCredit || (Boolean(customer) && !debtBalancesQuery.isLoading && !debtBalancesQuery.isError));
 
   return (
     <Sheet
@@ -510,7 +529,10 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
                 <button
                   key={option}
                   type="button"
-                  onClick={() => setPayment(option)}
+                  onClick={() => {
+                    setPayment(option);
+                    if (option !== "unpaid") setSellOnCredit(false);
+                  }}
                   className={cn(
                     "rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors",
                     payment === option
@@ -522,6 +544,48 @@ export function NewOrderSheet({ open, onOpenChange }: NewOrderSheetProps) {
                 </button>
               ))}
             </div>
+            <Button
+              type="button"
+              variant={sellOnCredit ? "default" : "outline"}
+              className="h-11 w-full"
+              aria-pressed={sellOnCredit}
+              onClick={() => {
+                const next = !sellOnCredit;
+                setSellOnCredit(next);
+                if (next) {
+                  setPayment("unpaid");
+                  setAmountPaid("");
+                }
+              }}
+            >
+              <CreditCard className="size-4" /> Sell on credit
+            </Button>
+            {sellOnCredit && (
+              <div className="space-y-1 rounded-lg border border-border p-3 text-xs">
+                {!customer ? (
+                  <p role="alert" className="text-destructive">
+                    Choose a saved customer before saving a credit sale.
+                  </p>
+                ) : debtBalancesQuery.isError ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-destructive">Could not load this customer’s balance.</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void debtBalancesQuery.refetch()}>
+                      Retry
+                    </Button>
+                  </div>
+                ) : debtBalancesQuery.isLoading ? (
+                  <p className="text-muted-foreground">Loading current balance…</p>
+                ) : (
+                  <>
+                    <p>Current amount owed: {formatMoney(currentCustomerBalance, currency)}</p>
+                    <p>This order adds: {formatMoney(total, currency)}</p>
+                    <p className="font-semibold">
+                      Balance after sale: {formatMoney(currentCustomerBalance + total, currency)}
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
             {payment === "partial" && (
               <div className="space-y-1.5">
                 <Label htmlFor="amount-paid" className="text-xs">

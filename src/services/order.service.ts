@@ -6,8 +6,8 @@ import type {
   OrderItem,
   OrderStatus,
   OrderWithItems,
-  PaymentStatus,
 } from "@/types";
+import { debtService, type PaymentMethod } from "@/services/debt.service";
 
 const SELECT =
   "id, order_number, customer_id, customer_name, status, payment_status, channel, subtotal, discount, delivery_fee, total, amount_paid, delivery_address, delivery_date, notes, created_at";
@@ -105,30 +105,20 @@ export const orderService = {
     });
   },
 
-  /**
-   * The database is the source of truth: a trigger validates
-   * 0 <= amount_paid <= total and derives payment_status from the money.
-   * We send our best guess so optimistic UI matches, then refetch.
-   */
-  async updatePaymentAmount(id: string, amountPaid: number, total: number) {
-    const clamped = Math.min(Math.max(amountPaid, 0), total);
-    const derived: PaymentStatus =
-      clamped <= 0 ? "unpaid" : clamped >= total ? "paid" : "partial";
-    const { data, error } = await supabase
-      .from("orders")
-      .update({ amount_paid: clamped, payment_status: derived })
-      .eq("id", id)
-      .select(SELECT)
-      .single();
-    if (error) throw new Error(cleanDbError(error.message));
-    const saved = data as Order;
-    await activityService.log({
-      entity_type: "order",
-      entity_id: id,
-      action: `payment_${saved.payment_status}`,
-      message: `Payment updated — ${saved.payment_status} (${Number(saved.amount_paid)} of ${Number(saved.total)})`,
+  async recordPayment(
+    id: string,
+    amount: number,
+    method: PaymentMethod,
+    reference: string,
+    idempotencyKey: string,
+  ) {
+    return debtService.recordOrderPayment({
+      orderId: id,
+      amount,
+      method,
+      reference,
+      idempotencyKey,
     });
-    return saved;
   },
 
   async markRefunded(id: string) {

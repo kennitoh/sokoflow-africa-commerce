@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Boxes,
   ClipboardList,
+  CircleDollarSign,
   PackageCheck,
   Plus,
   Truck,
@@ -26,6 +27,7 @@ import { formatDay, formatMoney, initials, timeAgo, todayISO } from "@/lib/forma
 import { cn } from "@/lib/utils";
 import { activityService } from "@/services/activity.service";
 import { customerService } from "@/services/customer.service";
+import { debtService } from "@/services/debt.service";
 import { orderService } from "@/services/order.service";
 import { isLowStock, productService } from "@/services/product.service";
 
@@ -64,10 +66,15 @@ function HomePage() {
   const productsQuery = useQuery({ queryKey: ["products"], queryFn: productService.list });
   const customersQuery = useQuery({ queryKey: ["customers"], queryFn: customerService.list });
   const activityQuery = useQuery({ queryKey: ["activity"], queryFn: () => activityService.recent(6) });
+  const debtBalancesQuery = useQuery({ queryKey: ["debt-balances"], queryFn: debtService.listBalances });
 
   const orders = ordersQuery.data ?? [];
   const products = productsQuery.data ?? [];
   const customers = customersQuery.data ?? [];
+  const totalOwed = (debtBalancesQuery.data ?? []).reduce(
+    (sum, entry) => sum + Number(entry.balance_owed),
+    0,
+  );
   const today = todayISO();
 
   const pending = orders.filter((order) => order.status === "pending");
@@ -170,6 +177,33 @@ function HomePage() {
           </Link>
         ))}
       </section>
+
+      <Link to="/debts" className="block">
+        <Card className="card-interactive shadow-soft">
+          <CardContent className="flex items-center justify-between gap-4 p-5">
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+                <CircleDollarSign className="size-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">Owed to you</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {(debtBalancesQuery.data ?? []).filter((entry) => Number(entry.balance_owed) > 0).length} customers owe you
+                </span>
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="block text-xl font-bold sm:text-2xl">
+                {debtBalancesQuery.isLoading ? "…" : formatMoney(totalOwed, currency)}
+              </span>
+              <span className="block text-xs text-muted-foreground">Who owes me <ArrowRight className="inline size-3.5" /></span>
+            </span>
+          </CardContent>
+        </Card>
+      </Link>
+      {debtBalancesQuery.isError && (
+        <ErrorState error={debtBalancesQuery.error} onRetry={() => void debtBalancesQuery.refetch()} />
+      )}
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
